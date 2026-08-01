@@ -2,13 +2,14 @@
   "id": "voxTypeOsd",
   "name": "VoxType OSD",
   "description": "VoxType recording and transcription waveform OSD",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": "Iris Blur",
   "icon": "mic",
   "type": "daemon",
   "capabilities": ["monitoring"],
   "component": "./VoxTypeOSD.qml",
   "settings": "./VoxTypeOSDSettings.qml",
+  "startupCheck": "./StartupCheck.qml",
   "dependencies": ["voxtype", "voxtype-audio-bridge"],
   "permissions": ["settings_read", "settings_write", "process"]
 }

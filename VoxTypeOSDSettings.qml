@@ -1,21 +1,12 @@
 import QtQuick
 
 import qs.Common
-import qs.Widgets
 import qs.Modules.Plugins
 
 PluginSettings {
     id: root
 
     pluginId: "voxTypeOsd"
-
-    StyledText {
-        width: parent.width
-        text: I18n.tr("Waveform", "VoxType OSD settings section for waveform behavior")
-        font.pixelSize: Theme.fontSizeLarge
-        font.weight: Font.Bold
-        color: Theme.surfaceText
-    }
 
     SelectionSetting {
         settingKey: "waveformSpeed"
@@ -49,12 +40,11 @@ PluginSettings {
         rightIcon: "volume_up"
     }
 
-    StyledText {
+    Rectangle {
         width: parent.width
-        text: I18n.tr("Appearance", "VoxType OSD settings section for appearance")
-        font.pixelSize: Theme.fontSizeLarge
-        font.weight: Font.Bold
-        color: Theme.surfaceText
+        height: 1
+        color: Theme.outline
+        opacity: 0.15
     }
 
     SelectionSetting {
@@ -99,12 +89,11 @@ PluginSettings {
         defaultValue: "standard"
     }
 
-    StyledText {
+    Rectangle {
         width: parent.width
-        text: I18n.tr("Behavior", "VoxType OSD settings section for behavior")
-        font.pixelSize: Theme.fontSizeLarge
-        font.weight: Font.Bold
-        color: Theme.surfaceText
+        height: 1
+        color: Theme.outline
+        opacity: 0.15
     }
 
     ToggleSetting {

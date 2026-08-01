@@ -20,13 +20,22 @@ PluginComponent {
     property real audioPeak: 0
     property real waveformScrollProgress: 0
     property var waveformSamples: []
+    property bool stateFileCheckComplete: false
     property bool stateFileAvailable: false
     property var osdScreen: null
+    property int statusFailureCount: 0
+    property bool statusFailureNotified: false
+    property int audioBridgeRetryCount: 0
+    property bool audioBridgeFailureNotified: false
 
     readonly property real waveformBarWidth: 3
     readonly property real waveformSlotSpacing: 5.5
     readonly property int waveformBarCount: Math.max(2, Math.floor((waveformBars.width - root.waveformBarWidth) / root.waveformSlotSpacing) + 1)
     readonly property int baseWaveformSampleInterval: 120
+    readonly property int statusFailureThreshold: 3
+    readonly property int audioBridgeMaxRetries: 5
+    readonly property int audioBridgeBaseRetryInterval: 1000
+    readonly property int audioBridgeMaxRetryInterval: 8000
     readonly property string waveformSpeed: root.pluginData?.waveformSpeed ?? "balanced"
     readonly property real waveformSpeedMultiplier: {
         switch (root.waveformSpeed) {
@@ -87,12 +96,12 @@ PluginComponent {
         if (currentState === "recording") {
             root.osdScreen = CompositorService.getFocusedScreen()
             root.resetWaveform()
-            if (!audioBridgeProcess.running)
-                audioBridgeProcess.running = true
+            root.resetAudioBridgeRetries()
+            root.startAudioBridge()
             return
         }
 
-        audioBridgeRestartTimer.stop()
+        root.resetAudioBridgeRetries()
         if (audioBridgeProcess.running)
             audioBridgeProcess.running = false
 
@@ -132,6 +141,116 @@ PluginComponent {
             if (!root.stateFileAvailable || nextState === "stopped")
                 root.currentState = nextState
         }
+    }
+
+    function processErrorDetails(errorOutput, standardOutput, exitCode) {
+        const errorText = String(errorOutput).trim()
+        if (errorText)
+            return errorText
+
+        const outputText = String(standardOutput).trim()
+        if (outputText)
+            return outputText
+
+        if (exitCode === 0)
+            return I18n.tr("The process stopped unexpectedly.", "Fallback details for a VoxType OSD process that stopped without an error message")
+
+        return I18n.tr("The command exited with code %1.", "Fallback details for a failed VoxType OSD command").arg(exitCode)
+    }
+
+    function resetStatusFailures() {
+        if (root.statusFailureNotified)
+            ToastService.dismissCategory("voxtype-osd-status")
+        root.statusFailureCount = 0
+        root.statusFailureNotified = false
+    }
+
+    function handleStatusProcessExit(exitCode, standardOutput, errorOutput) {
+        if (exitCode === 0) {
+            root.resetStatusFailures()
+            root.updateStatus(standardOutput)
+            return
+        }
+
+        if (root.stateFileAvailable)
+            return
+
+        root.statusFailureCount++
+        if (root.statusFailureCount === 1)
+            console.warn("VoxType OSD: status command failed with exit code", exitCode)
+
+        if (root.statusFailureCount < root.statusFailureThreshold || root.statusFailureNotified)
+            return
+
+        root.statusFailureNotified = true
+        ToastService.showError(
+            I18n.tr("Unable to read VoxType status", "VoxType OSD error shown after repeated status command failures"),
+            root.processErrorDetails(errorOutput, standardOutput, exitCode),
+            "",
+            "voxtype-osd-status"
+        )
+    }
+
+    function handleCancelProcessExit(exitCode, standardOutput, errorOutput) {
+        if (exitCode !== 0) {
+            console.warn("VoxType OSD: cancel command failed with exit code", exitCode)
+            ToastService.showError(
+                I18n.tr("Failed to cancel VoxType", "VoxType OSD error shown when cancellation fails"),
+                root.processErrorDetails(errorOutput, standardOutput, exitCode),
+                "",
+                "voxtype-osd-cancel"
+            )
+        }
+
+        delayedRefresh.restart()
+    }
+
+    function resetAudioBridgeRetries() {
+        audioBridgeRestartTimer.stop()
+        audioBridgeStableTimer.stop()
+        root.audioBridgeRetryCount = 0
+        if (root.audioBridgeFailureNotified)
+            ToastService.dismissCategory("voxtype-osd-audio-bridge")
+        root.audioBridgeFailureNotified = false
+    }
+
+    function startAudioBridge() {
+        if (root.currentState !== "recording" || audioBridgeProcess.running)
+            return
+
+        audioBridgeProcess.errorOutput = ""
+        audioBridgeProcess.running = true
+    }
+
+    function handleAudioBridgeExit(exitCode, errorOutput) {
+        audioBridgeStableTimer.stop()
+        root.audioPeak = 0
+
+        if (root.currentState !== "recording")
+            return
+
+        if (root.audioBridgeRetryCount >= root.audioBridgeMaxRetries) {
+            if (root.audioBridgeFailureNotified)
+                return
+
+            root.audioBridgeFailureNotified = true
+            const reason = root.processErrorDetails(errorOutput, "", exitCode)
+            const guidance = I18n.tr("The OSD will continue without live waveform input until the next recording.", "VoxType OSD guidance after the audio bridge exhausts its retries")
+            console.error("VoxType OSD: audio bridge exhausted its retry limit")
+            ToastService.showError(
+                I18n.tr("VoxType waveform unavailable", "VoxType OSD error shown after repeated audio bridge failures"),
+                reason + "\n\n" + guidance,
+                "",
+                "voxtype-osd-audio-bridge"
+            )
+            return
+        }
+
+        const retryDelay = Math.min(root.audioBridgeBaseRetryInterval * Math.pow(2, root.audioBridgeRetryCount), root.audioBridgeMaxRetryInterval)
+        root.audioBridgeRetryCount++
+        audioBridgeRestartTimer.interval = retryDelay
+        console.warn("VoxType OSD: audio bridge exited with code", exitCode, "- retrying in", retryDelay, "ms")
+        audioBridgeRestartTimer.restart()
     }
 
     function handleAudioBridgeLine(line) {
@@ -174,14 +293,20 @@ PluginComponent {
     }
 
     function refreshStatus() {
-        if (!statusProcess.running)
-            statusProcess.running = true
+        if (statusProcess.running)
+            return
+
+        statusProcess.standardOutput = ""
+        statusProcess.errorOutput = ""
+        statusProcess.running = true
     }
 
     function cancelCurrentOperation() {
         if (!root.operationActive || cancelProcess.running)
             return
 
+        cancelProcess.standardOutput = ""
+        cancelProcess.errorOutput = ""
         cancelProcess.running = true
     }
 
@@ -192,13 +317,18 @@ PluginComponent {
         printErrors: false
 
         onLoaded: {
+            root.stateFileCheckComplete = true
             root.stateFileAvailable = true
+            root.resetStatusFailures()
             root.currentState = root.normalizeStatus(text())
         }
 
         onLoadFailed: {
+            const shouldRefresh = !root.stateFileCheckComplete || root.stateFileAvailable
+            root.stateFileCheckComplete = true
             root.stateFileAvailable = false
-            root.refreshStatus()
+            if (shouldRefresh)
+                root.refreshStatus()
         }
 
         onFileChanged: reload()
@@ -206,28 +336,45 @@ PluginComponent {
 
     Process {
         id: statusProcess
-        command: ["/usr/bin/voxtype", "status", "--format", "json", "--extended"]
+
+        property string standardOutput: ""
+        property string errorOutput: ""
+
+        command: ["voxtype", "status", "--format", "json", "--extended"]
 
         stdout: StdioCollector {
-            onStreamFinished: {
-                root.updateStatus(text)
-            }
+            onStreamFinished: statusProcess.standardOutput = text
         }
+
+        stderr: StdioCollector {
+            onStreamFinished: statusProcess.errorOutput = text
+        }
+
+        onExited: exitCode => root.handleStatusProcessExit(exitCode, statusProcess.standardOutput, statusProcess.errorOutput)
     }
 
     Process {
         id: cancelProcess
-        command: ["/usr/bin/voxtype", "record", "cancel"]
 
-        onRunningChanged: {
-            if (!running)
-                delayedRefresh.restart()
+        property string standardOutput: ""
+        property string errorOutput: ""
+
+        command: ["voxtype", "record", "cancel"]
+
+        stdout: StdioCollector {
+            onStreamFinished: cancelProcess.standardOutput = text
         }
+
+        stderr: StdioCollector {
+            onStreamFinished: cancelProcess.errorOutput = text
+        }
+
+        onExited: exitCode => root.handleCancelProcessExit(exitCode, cancelProcess.standardOutput, cancelProcess.errorOutput)
     }
 
     Timer {
         interval: 500
-        running: true
+        running: root.stateFileCheckComplete && !root.stateFileAvailable
         repeat: true
         onTriggered: root.refreshStatus()
     }
@@ -236,31 +383,60 @@ PluginComponent {
         id: delayedRefresh
         interval: 200
         repeat: false
-        onTriggered: root.refreshStatus()
+        onTriggered: {
+            if (root.stateFileAvailable) {
+                voxtypeStateFile.reload()
+                return
+            }
+
+            root.refreshStatus()
+        }
+    }
+
+    Timer {
+        interval: 5000
+        running: root.stateFileCheckComplete && !root.stateFileAvailable
+        repeat: true
+        onTriggered: voxtypeStateFile.reload()
     }
 
     Process {
         id: audioBridgeProcess
-        command: ["/usr/bin/voxtype-audio-bridge"]
+
+        property string errorOutput: ""
+
+        command: ["voxtype-audio-bridge"]
 
         stdout: SplitParser {
             splitMarker: "\n"
             onRead: line => root.handleAudioBridgeLine(line)
         }
 
-        onRunningChanged: {
-            if (!running && root.currentState === "recording")
-                audioBridgeRestartTimer.restart()
+        stderr: StdioCollector {
+            onStreamFinished: audioBridgeProcess.errorOutput = text
         }
+
+        onStarted: audioBridgeStableTimer.restart()
+        onExited: exitCode => root.handleAudioBridgeExit(exitCode, audioBridgeProcess.errorOutput)
     }
 
     Timer {
         id: audioBridgeRestartTimer
-        interval: 1000
+        interval: root.audioBridgeBaseRetryInterval
+        repeat: false
+        onTriggered: root.startAudioBridge()
+    }
+
+    Timer {
+        id: audioBridgeStableTimer
+        interval: 10000
         repeat: false
         onTriggered: {
-            if (root.currentState === "recording" && !audioBridgeProcess.running)
-                audioBridgeProcess.running = true
+            if (root.currentState !== "recording" || !audioBridgeProcess.running)
+                return
+
+            root.audioBridgeRetryCount = 0
+            root.audioBridgeFailureNotified = false
         }
     }
 
@@ -493,6 +669,5 @@ PluginComponent {
     Component.onCompleted: {
         root.osdScreen = CompositorService.getFocusedScreen()
         root.resetWaveform()
-        root.refreshStatus()
     }
 }

@@ -14,8 +14,8 @@ A minimal [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) 
 
 - DankMaterialShell
 - A configured and running VoxType installation
-- `/usr/bin/voxtype`
-- `/usr/bin/voxtype-audio-bridge`
+- `voxtype` available on `PATH`
+- `voxtype-audio-bridge` available on `PATH`
 
 ## Installation
 
@@ -26,6 +26,19 @@ dms restart
 ```
 
 Open **DMS Settings → Plugins**, scan for plugins if needed, and enable **VoxType OSD**.
+
+## Configuration
+
+Open the **VoxType OSD** settings from **DMS Settings → Plugins**. Available options:
+
+- Waveform speed: Slow, Balanced (default), or Fast
+- Waveform sensitivity: 1–10 (default: 5)
+- OSD width: Compact, Standard (default), or Wide
+- Bottom distance: Close, Standard (default), or Raised
+- Show the OSD while transcribing (enabled by default)
+- Show the cancel button (enabled by default)
+
+DMS applies and saves changes automatically.
 
 ## Usage
 
@@ -40,3 +53,7 @@ The OSD appears automatically while VoxType is recording or transcribing. Select
 This plugin does not register a keyboard shortcut or start the VoxType daemon.
 
 VoxType OSD is an unofficial community integration and is not affiliated with VoxType or DankMaterialShell.
+
+## License
+
+[MIT](./LICENSE) © 2026 Iris Blur
