@@ -18,6 +18,7 @@ PluginComponent {
 
     property string currentState: "stopped"
     property real audioPeak: 0
+    property real waveformScrollProgress: 0
     property var waveformSamples: []
     property bool stateFileAvailable: false
     property var osdScreen: null
@@ -112,6 +113,7 @@ PluginComponent {
         for (let i = 0; i < root.waveformBarCount; i++)
             samples.push(0)
         root.waveformSamples = samples
+        root.waveformScrollProgress = 0
         root.audioPeak = 0
     }
 
@@ -217,11 +219,25 @@ PluginComponent {
         }
     }
 
-    Timer {
-        interval: root.waveformSampleInterval
+    SequentialAnimation {
         running: root.currentState === "recording"
-        repeat: true
-        onTriggered: root.appendWaveformSample()
+        loops: Animation.Infinite
+
+        NumberAnimation {
+            target: root
+            property: "waveformScrollProgress"
+            from: 0
+            to: 1
+            duration: root.waveformSampleInterval
+            easing.type: Easing.Linear
+        }
+
+        ScriptAction {
+            script: {
+                root.appendWaveformSample()
+                root.waveformScrollProgress = 0
+            }
+        }
     }
 
     component VoxTypeStatusIcon: Item {
@@ -364,20 +380,14 @@ PluginComponent {
 
                                 required property int index
                                 readonly property real level: waveformBar.index < root.waveformSamples.length ? root.waveformSamples[waveformBar.index] : 0
+                                readonly property real slotSpacing: root.waveformBarCount > 1 ? (waveformBars.width - waveformBar.width) / (root.waveformBarCount - 1) : 0
 
-                                x: root.waveformBarCount > 1 ? waveformBar.index * (waveformBars.width - waveformBar.width) / (root.waveformBarCount - 1) : 0
+                                x: (waveformBar.index - root.waveformScrollProgress) * waveformBar.slotSpacing
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 3
                                 height: Math.max(4, waveformBar.level * (waveformBars.height - 4))
                                 radius: waveformBar.width / 2
                                 color: Theme.primary
-
-                                Behavior on height {
-                                    NumberAnimation {
-                                        duration: root.waveformSampleInterval
-                                        easing.type: Easing.Linear
-                                    }
-                                }
                             }
                         }
                     }
