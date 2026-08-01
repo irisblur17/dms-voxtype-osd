@@ -7,6 +7,7 @@ A minimal [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) 
 - Live scrolling waveform during recording
 - Recording and transcription state indicators
 - Cancel button for the active operation
+- Native DMS settings for waveform behavior, OSD size, position, and visibility
 - Styling that follows the current DMS theme
 
 ## Requirements

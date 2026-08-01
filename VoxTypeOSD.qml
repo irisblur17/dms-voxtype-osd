@@ -23,10 +23,53 @@ PluginComponent {
     property bool stateFileAvailable: false
     property var osdScreen: null
 
-    readonly property int waveformBarCount: 40
-    readonly property int waveformSampleInterval: 75
-    readonly property real waveformGain: 5
-    readonly property bool osdActive: currentState === "recording" || currentState === "transcribing"
+    readonly property real waveformBarWidth: 3
+    readonly property real waveformSlotSpacing: 5.5
+    readonly property int waveformBarCount: Math.max(2, Math.floor((waveformBars.width - root.waveformBarWidth) / root.waveformSlotSpacing) + 1)
+    readonly property int baseWaveformSampleInterval: 120
+    readonly property string waveformSpeed: root.pluginData?.waveformSpeed ?? "balanced"
+    readonly property real waveformSpeedMultiplier: {
+        switch (root.waveformSpeed) {
+        case "slow":
+            return 0.75
+        case "fast":
+            return 1.5
+        default:
+            return 1
+        }
+    }
+    readonly property int waveformSampleInterval: Math.round(root.baseWaveformSampleInterval / root.waveformSpeedMultiplier)
+    readonly property real waveformGain: {
+        const value = Number(root.pluginData?.waveformSensitivity ?? 5)
+        if (isNaN(value))
+            return 5
+
+        return Math.max(1, Math.min(10, value))
+    }
+    readonly property int osdWidth: {
+        switch (root.pluginData?.osdWidth ?? "standard") {
+        case "compact":
+            return 300
+        case "wide":
+            return 440
+        default:
+            return 360
+        }
+    }
+    readonly property real osdBottomMargin: {
+        switch (root.pluginData?.bottomDistance ?? "standard") {
+        case "close":
+            return Theme.spacingXL * 2
+        case "raised":
+            return Theme.spacingXL * 5
+        default:
+            return Theme.spacingXL * 3
+        }
+    }
+    readonly property bool showWhileTranscribing: root.pluginData?.showWhileTranscribing ?? true
+    readonly property bool showCancelButton: root.pluginData?.showCancelButton ?? true
+    readonly property bool operationActive: root.currentState === "recording" || root.currentState === "transcribing"
+    readonly property bool osdActive: root.currentState === "recording" || (root.currentState === "transcribing" && root.showWhileTranscribing)
     readonly property string statePath: {
         const runtimeDir = Quickshell.env("XDG_RUNTIME_DIR")
         if (runtimeDir)
@@ -37,6 +80,8 @@ PluginComponent {
     }
 
     readonly property color statusColor: Theme.primary
+
+    onWaveformBarCountChanged: root.resetWaveform()
 
     onCurrentStateChanged: {
         if (currentState === "recording") {
@@ -134,7 +179,7 @@ PluginComponent {
     }
 
     function cancelCurrentOperation() {
-        if (!root.osdActive || cancelProcess.running)
+        if (!root.operationActive || cancelProcess.running)
             return
 
         cancelProcess.running = true
@@ -253,7 +298,7 @@ PluginComponent {
             id: activeRing
 
             anchors.fill: parent
-            visible: root.osdActive
+            visible: root.operationActive
             antialiasing: true
             preferredRendererType: Shape.CurveRenderer
 
@@ -321,8 +366,8 @@ PluginComponent {
 
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: Theme.spacingXL * 3
-            width: Math.min(360, parent.width - Theme.spacingL * 2)
+            anchors.bottomMargin: root.osdBottomMargin
+            width: Math.min(root.osdWidth, parent.width - Theme.spacingL * 2)
             height: 64
             opacity: recordingOsd.visible ? 1 : 0
             scale: recordingOsd.visible ? 1 : 0.92
@@ -367,7 +412,7 @@ PluginComponent {
                     Item {
                         id: waveformBars
 
-                        width: parent.width - 36 - 36 - parent.spacing * 2
+                        width: parent.width - 36 - (root.showCancelButton ? 36 : 0) - parent.spacing * (root.showCancelButton ? 2 : 1)
                         height: 36
                         anchors.verticalCenter: parent.verticalCenter
                         clip: true
@@ -380,11 +425,10 @@ PluginComponent {
 
                                 required property int index
                                 readonly property real level: waveformBar.index < root.waveformSamples.length ? root.waveformSamples[waveformBar.index] : 0
-                                readonly property real slotSpacing: root.waveformBarCount > 1 ? (waveformBars.width - waveformBar.width) / (root.waveformBarCount - 1) : 0
 
-                                x: (waveformBar.index - root.waveformScrollProgress) * waveformBar.slotSpacing
+                                x: waveformBars.width - waveformBar.width - (root.waveformBarCount - 1 - waveformBar.index + root.waveformScrollProgress) * root.waveformSlotSpacing
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 3
+                                width: root.waveformBarWidth
                                 height: Math.max(4, waveformBar.level * (waveformBars.height - 4))
                                 radius: waveformBar.width / 2
                                 color: Theme.primary
@@ -395,8 +439,9 @@ PluginComponent {
                     Rectangle {
                         id: cancelButton
 
-                        width: 36
-                        height: 36
+                        visible: root.showCancelButton
+                        width: root.showCancelButton ? 36 : 0
+                        height: root.showCancelButton ? 36 : 0
                         anchors.verticalCenter: parent.verticalCenter
                         radius: 18
                         color: cancelArea.containsMouse ? Theme.errorHover : Theme.withAlpha(Theme.errorHover, 0)
