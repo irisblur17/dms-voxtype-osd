@@ -2,6 +2,8 @@
 
 A minimal [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) plugin that shows a bottom-screen OSD while [VoxType](https://github.com/peteonrails/voxtype) is recording or transcribing.
 
+![VoxType OSD recording waveform](./screenshot.png)
+
 ## Features
 
 - Live scrolling waveform during recording
@@ -12,7 +14,7 @@ A minimal [DankMaterialShell](https://github.com/AvengeMedia/DankMaterialShell) 
 
 ## Requirements
 
-- DankMaterialShell
+- DankMaterialShell 1.5.0 or later
 - A configured and running VoxType installation
 - `voxtype` available on `PATH`
 - `voxtype-audio-bridge` available on `PATH`
