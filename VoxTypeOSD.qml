@@ -10,6 +10,7 @@ import qs.Common
 import qs.Services
 import qs.Widgets
 import qs.Modules.Plugins
+import qs.DCommon.Widgets
 
 PluginComponent {
     id: root
@@ -623,7 +624,7 @@ PluginComponent {
                         color: cancelArea.containsMouse ? Theme.errorHover : Theme.withAlpha(Theme.errorHover, 0)
                         opacity: cancelProcess.running ? 0.5 : 1
 
-                        DankIcon {
+                        DIcon {
                             anchors.centerIn: parent
                             name: "close"
                             size: Theme.iconSizeSmall
